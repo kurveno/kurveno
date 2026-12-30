@@ -10,6 +10,7 @@ on:
     paths:
       - README.md
       - assets/reze-cropped.png
+      - assets/generated/private-stats.json
       - scripts/generate-profile-cards.mjs
       - .github/workflows/profile-cards.yml
 
@@ -31,17 +32,15 @@ jobs:
           node-version: 22
       - name: Generate SVG cards
         env:
-          # Classic PAT with repo scope, or a fine-grained token that can read all owned repos.
-          GH_TOKEN: ${{ secrets.PROFILE_TOKEN }}
+          GH_TOKEN: ${{ secrets.PROFILE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::Set PROFILE_TOKEN to refresh private repository counts; keeping the existing card."
-            exit 0
+          if [ -z "${{ secrets.PROFILE_TOKEN }}" ]; then
+            echo "::notice::PROFILE_TOKEN is not set; preserving private repository metadata while refreshing public data."
           fi
           node scripts/generate-profile-cards.mjs
       - name: Commit updated cards
         run: |
-          git add assets/generated/profile.svg
+          git add assets/generated/
           if git diff --cached --quiet; then
             echo "Cards are already current."
             exit 0
