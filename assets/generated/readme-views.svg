@@ -4,13 +4,13 @@
     <rect x="1" y="1" width="1006" height="268" rx="15" fill="#fffaf8" stroke="#eadde1" stroke-width="2"/>
     <g transform="translate(30 30)">
       <text x="0" y="16" fill="#38343a" font-size="29" font-weight="650" text-anchor="start">README views</text>
-      <text x="948" y="15" fill="#70656d" font-size="19" font-weight="500" text-anchor="end">36 all-time hits</text>
+      <text x="948" y="15" fill="#70656d" font-size="19" font-weight="500" text-anchor="end">37 all-time hits</text>
       <path d="M0 34H948" stroke="#eadde1" stroke-width="1.5"/>
-      <text x="0" y="67" fill="#b45e76" font-size="35" font-weight="700" text-anchor="start">36</text>
+      <text x="0" y="67" fill="#b45e76" font-size="35" font-weight="700" text-anchor="start">37</text>
       <text x="0" y="92" fill="#70656d" font-size="17" font-weight="500" text-anchor="start">today</text>
-      <text x="316" y="67" fill="#557891" font-size="35" font-weight="700" text-anchor="start">36</text>
+      <text x="316" y="67" fill="#557891" font-size="35" font-weight="700" text-anchor="start">37</text>
       <text x="316" y="92" fill="#70656d" font-size="17" font-weight="500" text-anchor="start">last 7 days</text>
-      <text x="632" y="67" fill="#5e7c60" font-size="35" font-weight="700" text-anchor="start">36</text>
+      <text x="632" y="67" fill="#5e7c60" font-size="35" font-weight="700" text-anchor="start">37</text>
       <text x="632" y="92" fill="#70656d" font-size="17" font-weight="500" text-anchor="start">last 30 days</text>
       <rect x="1.00" y="183.00" width="28.60" height="3" rx="4" fill="#cf8191" opacity="0.3"/>
       <rect x="32.60" y="183.00" width="28.60" height="3" rx="4" fill="#8faec2" opacity="0.3"/>
