@@ -3,12 +3,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 
 const username = "kurveno";
-const hitsUrl = `https://hits.sh/api/urns/github.com/${username}`;
 const today = new Date().toISOString().slice(0, 10);
 const year = today.slice(0, 4);
 const outputDir = new URL("../assets/generated/", import.meta.url);
 const profileSvg = new URL("profile.svg", outputDir);
-const readmeViewsSvg = new URL("readme-views.svg", outputDir);
 const privateStatsUrl = new URL("private-stats.json", outputDir);
 const palette = {
   background: "#fffaf8",
@@ -42,21 +40,6 @@ function getPublicContributionCalendar() {
   for (const [date, count] of daily) monthly[Number(date.slice(5, 7)) - 1] += count;
   const total = [...daily.values()].reduce((sum, count) => sum + count, 0);
   return { contributionCalendar: { totalContributions: total }, monthly };
-}
-
-function getHits() {
-  const data = JSON.parse(execFileSync("curl", ["-fsSL", hitsUrl], {
-    encoding: "utf8",
-    maxBuffer: 8 * 1024 * 1024,
-  }));
-  const daily = new Map();
-  for (const range of data.items ?? []) {
-    for (const point of range.data ?? []) daily.set(point.day, point.value);
-  }
-  const days = [...daily]
-    .map(([day, value]) => ({ day, value }))
-    .sort((a, b) => a.day.localeCompare(b.day));
-  return { days, monthly: data.monthly, total: data.total, weekly: data.weekly };
 }
 
 function summarizeRepos(repos) {
@@ -290,48 +273,8 @@ function renderProfile(profile, reze) {
 </svg>\n`;
 }
 
-function renderViews(views) {
-  const viewsByDay = new Map(views.days.map(point => [point.day, point.value]));
-  const todayUtc = Date.parse(`${today}T00:00:00Z`);
-  const last30 = Array.from({ length: 30 }, (_, index) => {
-    const day = new Date(todayUtc - (29 - index) * 86400000).toISOString().slice(0, 10);
-    return { day, value: viewsByDay.get(day) ?? 0 };
-  });
-  const max = Math.max(1, ...last30.map(point => point.value));
-  const todayViews = last30.find(point => point.day === today)?.value ?? 0;
-  const bars = last30.map((point, index) => {
-    const height = Math.max(point.value ? 5 : 3, Math.round(point.value * 80 / max));
-    const x = index * (948 / 30);
-    return `<rect x="${(x + 1).toFixed(2)}" y="${(186 - height).toFixed(2)}" width="${(948 / 30 - 3).toFixed(2)}" height="${height}" rx="4" fill="${colors[index % 3]}" opacity="${point.value ? 1 : 0.3}"/>`;
-  });
-  const labels = [[last30[0].day, 0, "start"], [last30[15].day, 474, "middle"], [last30[29].day, 948, "end"]]
-    .map(([day, x, anchor]) => text(x, 222, day, 16, palette.muted, 500, anchor));
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1008" height="270" viewBox="0 0 1008 270" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif" role="img">
-  <title>${username}: README view history</title>
-  <g>
-    <rect x="1" y="1" width="1006" height="268" rx="15" fill="${palette.background}" stroke="${palette.border}" stroke-width="2"/>
-    <g transform="translate(30 30)">
-      ${text(0, 16, "README views", 29, palette.ink, 650)}
-      ${text(948, 15, `${number(views.total)} all-time hits`, 19, palette.muted, 500, "end")}
-      ${rule(34, 0, 948)}
-      ${text(0, 67, number(todayViews), 35, palette.rose, 700)}
-      ${text(0, 92, "today", 17, palette.muted, 500)}
-      ${text(316, 67, number(views.weekly), 35, palette.blue, 700)}
-      ${text(316, 92, "last 7 days", 17, palette.muted, 500)}
-      ${text(632, 67, number(views.monthly), 35, palette.leaf, 700)}
-      ${text(632, 92, "last 30 days", 17, palette.muted, 500)}
-      ${bars.join("\n      ")}
-      ${labels.join("\n      ")}
-    </g>
-  </g>
-</svg>\n`;
-}
-
-const [profile, hits] = await Promise.all([getProfile(), getHits()]);
+const profile = await getProfile();
 const reze = await readFile(new URL("../assets/reze-cropped.png", import.meta.url), "base64");
 await mkdir(outputDir, { recursive: true });
-await Promise.all([
-  writeFile(profileSvg, renderProfile(profile, reze)),
-  writeFile(readmeViewsSvg, renderViews(hits)),
-]);
-console.log(`Generated profile: ${profile.total} contributions, ${profile.stars} stars, ${profile.ownedRepos} owned repos, ${profile.languages.length} languages, ${hits.total} README hits.`);
+await writeFile(profileSvg, renderProfile(profile, reze));
+console.log(`Generated profile: ${profile.total} contributions, ${profile.stars} stars, ${profile.ownedRepos} owned repos, ${profile.languages.length} languages.`);
