@@ -1,24 +1,73 @@
-import { mkdir, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const username = "kurveno";
-const year = new Date().getUTCFullYear();
 const today = new Date().toISOString().slice(0, 10);
-const githubToken = process.env.GITHUB_TOKEN ?? execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
+const year = today.slice(0, 4);
 const outputDir = new URL("../assets/generated/", import.meta.url);
 const palette = {
   background: "#fffaf8",
   border: "#eadde1",
   ink: "#38343a",
-  muted: "#776d73",
-  rose: "#c87989",
-  roseLight: "#e8b8b6",
-  blue: "#8faec2",
-  blueLight: "#c7dce5",
-  leaf: "#8da58a",
-  leafLight: "#c6d5bc",
-  white: "#ffffff",
+  muted: "#70656d",
+  rose: "#b45e76",
+  blue: "#557891",
+  leaf: "#5e7c60",
 };
+const colors = ["#cf8191", "#8faec2", "#90ab8a", "#dfb76f", "#b5a1bb", "#8bbdb7", "#d39a7c", "#9babb5"];
+const number = new Intl.NumberFormat("en-US").format;
+
+function getProfile() {
+  const query = `query($login: String!, $from: DateTime!, $to: DateTime!, $endCursor: String) {
+    user(login: $login) {
+      followers { totalCount }
+      repositories(first: 100, after: $endCursor, privacy: PUBLIC, ownerAffiliations: [OWNER]) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          stargazerCount
+          languages(first: 100) { nodes { name } pageInfo { hasNextPage } }
+        }
+      }
+      contributionsCollection(from: $from, to: $to) {
+        totalCommitContributions
+        totalIssueContributions
+        totalPullRequestContributions
+        totalRepositoriesWithContributedCommits
+        contributionCalendar {
+          totalContributions
+          weeks { contributionDays { date contributionCount } }
+        }
+      }
+    }
+  }`;
+  const pages = JSON.parse(execFileSync("gh", [
+    "api", "graphql", "--paginate", "--slurp", "-f", `query=${query}`,
+    "-f", `login=${username}`, "-f", `from=${year}-01-01T00:00:00Z`, "-f", `to=${today}T23:59:59Z`,
+  ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }));
+  const { followers, contributionsCollection: activity } = pages[0].data.user;
+  const repos = pages.flatMap(page => page.data.user.repositories.nodes);
+  const languageCounts = new Map();
+  let stars = 0;
+  for (const repo of repos) {
+    stars += repo.stargazerCount;
+    if (repo.languages.pageInfo.hasNextPage) throw new Error("A repository has more than 100 languages");
+    for (const { name } of repo.languages.nodes) {
+      languageCounts.set(name, (languageCounts.get(name) ?? 0) + 1);
+    }
+  }
+  const languages = [...languageCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"));
+  const monthly = Array(12).fill(0);
+  for (const { contributionDays } of activity.contributionCalendar.weeks) {
+    for (const { date, contributionCount } of contributionDays) {
+      if (date.startsWith(year)) monthly[Number(date.slice(5, 7)) - 1] += contributionCount;
+    }
+  }
+  const total = activity.contributionCalendar.totalContributions;
+  if (monthly.reduce((sum, count) => sum + count, 0) !== total) {
+    throw new Error("Monthly contributions do not match the calendar total");
+  }
+  return { activity, monthly, total, languages, stars, publicRepos: repos.length, followers: followers.totalCount };
+}
 
 function escapeXml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -30,199 +79,105 @@ function escapeXml(value) {
   })[character]);
 }
 
-function number(value) {
-  return new Intl.NumberFormat("en-US").format(value);
+function text(x, y, value, size, fill = palette.ink, weight = 400, anchor = "start") {
+  return `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${escapeXml(value)}</text>`;
 }
 
-function card(content) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="684" height="220" viewBox="0 0 684 220" role="img">
-  <rect x="1" y="1" width="682" height="218" rx="12" fill="${palette.background}" stroke="${palette.border}" stroke-width="2"/>
-  ${content}
+function rule(y) {
+  return `<path d="M30 ${y}H654" stroke="${palette.border}" stroke-width="1.5"/>`;
+}
+
+function profileCard({ monthly, total, activity }) {
+  const max = Math.max(1, ...monthly);
+  const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  const bars = monthly.map((value, index) => {
+    const height = Math.max(value ? 5 : 3, Math.round(value * 114 / max));
+    const x = 56 + index * 52;
+    return `<rect x="${x - 19}" y="${216 - height}" width="38" height="${height}" rx="5" fill="${colors[index % 3]}" opacity="${value ? 1 : 0.35}"/>`
+      + text(x, 246, months[index], 18, palette.muted, 500, "middle");
+  });
+  const count = activity.totalRepositoriesWithContributedCommits;
+  return [
+    text(30, 43, username, 32, palette.ink, 700),
+    text(30, 72, `${number(count)} ${count === 1 ? "repo" : "repos"} with commits in ${year}`, 19, palette.muted),
+    text(654, 44, number(total), 39, palette.rose, 700, "end"),
+    text(654, 72, `contributions in ${year}`, 19, palette.muted, 500, "end"),
+    rule(86),
+    ...bars,
+  ];
+}
+
+function languagesCard({ languages }) {
+  const total = languages.reduce((sum, [, count]) => sum + count, 0);
+  const content = [
+    text(30, 46, "Languages by repo", 29, palette.ink, 650),
+    text(654, 45, `${languages.length} ${languages.length === 1 ? "language" : "languages"}`, 19, palette.muted, 500, "end"),
+  ];
+  if (!languages.length) return [...content, text(30, 142, "No public language data yet", 20, palette.muted)];
+  content.push('<clipPath id="bar"><rect x="30" y="69" width="624" height="16" rx="8"/></clipPath>', '<g clip-path="url(#bar)">');
+  let offset = 30;
+  for (const [index, [, count]] of languages.entries()) {
+    const right = offset + count * 624 / total;
+    content.push(`<rect x="${offset.toFixed(2)}" y="69" width="${(right - offset).toFixed(2)}" height="16" fill="${colors[index % colors.length]}"/>`);
+    offset = right;
+  }
+  content.push("</g>");
+  const rows = Math.ceil(languages.length / 2);
+  const step = Math.min(51, 152 / rows);
+  const size = Math.min(21, Math.floor(step * 0.73));
+  languages.forEach(([name, count], index) => {
+    const x = 30 + (index % 2) * 326;
+    const y = Math.round(104 + (Math.floor(index / 2) + 0.5) * step + size / 3);
+    const share = Math.round(count * 100 / total);
+    content.push(`<circle cx="${x + 7}" cy="${y - Math.round(size / 3)}" r="${Math.min(7, size / 3)}" fill="${colors[index % colors.length]}"/>`);
+    content.push(text(x + 24, y, name, Math.min(size, Math.floor(325 / name.length)), palette.ink, 550));
+    content.push(text(x + 298, y, `${share}%`, size, palette.muted, 500, "end"));
+  });
+  return content;
+}
+
+function statsCard({ activity, stars, publicRepos, followers }) {
+  const metrics = [
+    ["Stars", stars, palette.rose],
+    ["Public repos", publicRepos, palette.blue],
+    ["Followers", followers, palette.leaf],
+    [`Commits in ${year}`, activity.totalCommitContributions, palette.blue],
+    [`PRs in ${year}`, activity.totalPullRequestContributions, palette.leaf],
+    [`Issues in ${year}`, activity.totalIssueContributions, palette.rose],
+  ];
+  const content = [text(30, 46, "GitHub stats", 29, palette.ink, 650), rule(64), rule(160)];
+  metrics.forEach(([label, value, color], index) => {
+    const x = 134 + (index % 3) * 208;
+    const y = index < 3 ? 110 : 209;
+    content.push(text(x, y, number(value), 36, color, 700, "middle"));
+    content.push(text(x, y + 28, label, 19, palette.muted, 500, "middle"));
+  });
+  return content;
+}
+
+function renderProfile(profile, reze) {
+  const cardHeight = 270;
+  const gap = 15;
+  const cards = [profileCard, languagesCard, statsCard];
+  const height = cards.length * cardHeight + (cards.length - 1) * gap;
+  const stack = cards.map((render, index) => `<g transform="translate(0 ${index * (cardHeight + gap)})">
+    <rect x="1" y="1" width="682" height="${cardHeight - 2}" rx="15" fill="${palette.background}" stroke="${palette.border}" stroke-width="2"/>
+    ${render(profile).join("\n    ")}
+  </g>`).join("\n  ");
+  // The 330 x 900 PNG has 52 transparent rows above the hair and 8 below the shoes.
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1008" height="${height}" viewBox="0 0 1008 ${height}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif" role="img">
+  <title>${username}: GitHub activity, languages and stats with Reze</title>
+  <style>@media (prefers-color-scheme: dark) { #backdrop { fill: #f6eef1; } }</style>
+  ${stack}
+  <rect id="backdrop" x="699" width="309" height="${height}" rx="15" fill="none"/>
+  <svg x="688" width="320" height="${height}" viewBox="0 52 320 840" overflow="hidden">
+    <image width="330" height="900" xlink:href="data:image/png;base64,${reze}"/>
+  </svg>
 </svg>\n`;
 }
 
-function text(x, y, value, size, fill, weight = 400, anchor = "start") {
-  return `<text x="${x}" y="${y}" fill="${fill}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${escapeXml(value)}</text>`;
-}
-
-async function github(path) {
-  const headers = {
-    Accept: "application/vnd.github+json",
-    Authorization: `Bearer ${githubToken}`,
-    "User-Agent": "kurveno-profile-card-builder",
-    "X-GitHub-Api-Version": "2022-11-28",
-  };
-  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  const response = await fetch(`https://api.github.com${path}`, { headers });
-  if (!response.ok) throw new Error(`GitHub API ${path}: ${response.status} ${response.statusText}`);
-  return response.json();
-}
-
-async function yearlyContributionStats() {
-  const response = await fetch("https://api.github.com/graphql", {
-    method: "POST",
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${githubToken}`,
-      "Content-Type": "application/json",
-      "User-Agent": "kurveno-profile-card-builder",
-    },
-    body: JSON.stringify({
-      query: `query($login: String!, $from: DateTime!, $to: DateTime!) {
-        user(login: $login) {
-          contributionsCollection(from: $from, to: $to) {
-            totalCommitContributions
-            totalIssueContributions
-            totalPullRequestContributions
-            totalRepositoriesWithContributedCommits
-          }
-        }
-      }`,
-      variables: {
-        login: username,
-        from: `${year}-01-01T00:00:00Z`,
-        to: `${today}T23:59:59Z`,
-      },
-    }),
-  });
-  if (!response.ok) throw new Error(`GitHub GraphQL: ${response.status} ${response.statusText}`);
-  const result = await response.json();
-  if (result.errors?.length) throw new Error(`GitHub GraphQL: ${result.errors[0].message}`);
-  return result.data.user.contributionsCollection;
-}
-
-function parseContributions(html) {
-  const tips = new Map();
-  for (const match of html.matchAll(/<tool-tip\b([^>]*)>([\s\S]*?)<\/tool-tip>/gi)) {
-    const target = match[1].match(/\bfor="([^"]+)"/i)?.[1];
-    if (target) tips.set(target, match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
-  }
-
-  const monthly = Array(12).fill(0);
-  let total = 0;
-  const cellPattern = /<td\b([^>]*\bclass="ContributionCalendar-day"[^>]*)>/gi;
-  for (const match of html.matchAll(cellPattern)) {
-    const attributes = match[1];
-    const date = attributes.match(/\bdata-date="(\d{4}-\d{2}-\d{2})"/)?.[1];
-    const id = attributes.match(/\bid="([^"]+)"/)?.[1];
-    if (!date || !id) continue;
-    const tooltip = tips.get(id) ?? "";
-    const count = Number((tooltip.match(/([\d,]+)\s+contributions?/i)?.[1] ?? "0").replaceAll(",", ""));
-    monthly[Number(date.slice(5, 7)) - 1] += count;
-    total += count;
-  }
-  return { total, monthly };
-}
-
-function profileCard(contributions, publicRepos) {
-  const max = Math.max(1, ...contributions.monthly);
-  const chartX = 34;
-  const chartWidth = 616;
-  const gap = 10;
-  const barWidth = (chartWidth - gap * 11) / 12;
-  const baseY = 177;
-  const maxHeight = 76;
-  const bars = contributions.monthly.map((value, index) => {
-    const height = Math.max(value ? 4 : 2, (value / max) * maxHeight);
-    const x = chartX + index * (barWidth + gap);
-    const fill = index % 3 === 1 ? palette.blue : index % 3 === 2 ? palette.leaf : palette.rose;
-    const label = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][index];
-    return `<rect x="${x.toFixed(1)}" y="${(baseY - height).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${height.toFixed(1)}" rx="4" fill="${fill}" opacity="${value ? "0.9" : "0.28"}"/>${text(x + barWidth / 2, 198, label, 9, palette.muted, 500, "middle")}`;
-  }).join("");
-
-  return card([
-    text(28, 39, username, 21, palette.ink, 650),
-    text(29, 59, `GITHUB ACTIVITY  ·  ${year}`, 10, palette.muted, 600),
-    text(656, 43, number(contributions.total), 25, palette.rose, 700, "end"),
-    text(656, 59, `${publicRepos} public repos`, 10, palette.muted, 500, "end"),
-    `<line x1="28" y1="79" x2="656" y2="79" stroke="${palette.border}" stroke-width="1"/>`,
-    `<line x1="28" y1="178" x2="656" y2="178" stroke="${palette.border}" stroke-width="1"/>`,
-    bars,
-  ].join("\n"));
-}
-
-function languagesCard(languages) {
-  const total = languages.reduce((sum, [, repoCount]) => sum + repoCount, 0);
-  const colors = [palette.rose, palette.blue, palette.leaf, "#d8b979", "#b5a1bb", "#9babb5", "#d39a7c", "#7d9b89"];
-  const title = text(28, 39, "Languages by repo", 20, palette.ink, 650);
-  let content = [title, text(28, 59, `${languages.length} languages  ·  share of repo occurrences`, 10, palette.muted, 500)];
-  const barX = 28;
-  const barY = 72;
-  const barWidth = 628;
-  let offset = 0;
-  for (const [index, [, repoCount]] of languages.entries()) {
-    const width = total ? (repoCount / total) * barWidth : 0;
-    content.push(`<rect x="${barX + offset}" y="${barY}" width="${width}" height="8" fill="${colors[index % colors.length]}"/>`);
-    offset += width;
-  }
-  if (languages.length) content.push(`<rect x="${barX}" y="${barY}" width="${barWidth}" height="8" rx="4" fill="none" stroke="${palette.border}" stroke-width="1"/>`);
-
-  const rows = Math.max(1, Math.ceil(languages.length / 2));
-  const rowGap = Math.min(24, 100 / rows);
-  const labelSize = rows > 6 ? 9 : 11;
-  languages.forEach(([language, repoCount], index) => {
-    const column = Math.floor(index / rows);
-    const row = index % rows;
-    const x = column === 0 ? 28 : 350;
-    const y = 103 + row * rowGap;
-    const percent = total ? Math.round((repoCount / total) * 100) : 0;
-    const color = colors[index % colors.length];
-    content.push(`<circle cx="${x + 5}" cy="${y - 4}" r="5" fill="${color}"/>`);
-    content.push(text(x + 16, y, language, labelSize, palette.ink, 550));
-    content.push(text(x + 298, y, `${repoCount} ${repoCount === 1 ? "repo" : "repos"}  ·  ${percent}%`, 10, palette.muted, 500, "end"));
-  });
-  if (!languages.length) content.push(text(28, 118, "No public repository language data", 12, palette.muted));
-  return card(content.join("\n"));
-}
-
-function statsCard(repos, contributions, contributionStats) {
-  const metrics = [
-    ["Total stars", repos.reduce((sum, repo) => sum + repo.stargazers_count, 0), palette.rose],
-    ["Total commits", contributionStats.totalCommitContributions, palette.blue],
-    ["Total PRs", contributionStats.totalPullRequestContributions, palette.leaf],
-    ["Total issues", contributionStats.totalIssueContributions, palette.blue],
-    ["Contributed to", contributionStats.totalRepositoriesWithContributedCommits, palette.leaf],
-    ["Public repos", repos.length, palette.rose],
-  ];
-  const content = [text(28, 42, "Stats", 21, palette.ink, 650)];
-  content.push(`<line x1="28" y1="58" x2="656" y2="58" stroke="${palette.border}" stroke-width="1"/>`);
-  metrics.forEach(([label, value, color], index) => {
-    const column = index % 3;
-    const row = Math.floor(index / 3);
-    const x = 28 + column * 207;
-    const top = row === 0 ? 112 : 184;
-    content.push(text(x, top, number(value), 27, color, 700));
-    content.push(text(x, top + 21, label, 11, palette.muted, 500));
-  });
-  content.push(`<line x1="28" y1="143" x2="656" y2="143" stroke="${palette.border}" stroke-width="1"/>`);
-  return card(content.join("\n"));
-}
-
-const repos = await github(`/users/${username}/repos?per_page=100&type=owner&sort=updated`);
-const contributionStatsPromise = yearlyContributionStats();
-const contributionResponse = await fetch(`https://github.com/users/${username}/contributions?to=${today}`, {
-  headers: { "User-Agent": "kurveno-profile-card-builder" },
-});
-if (!contributionResponse.ok) throw new Error(`Contribution page: ${contributionResponse.status}`);
-const contributions = parseContributions(await contributionResponse.text());
-if (!contributions.monthly.some(Boolean)) throw new Error("Contribution graph did not contain activity data");
-const contributionStats = await contributionStatsPromise;
-
-const repoLanguages = await Promise.all(repos.map(async (repo) => [
-  repo,
-  await github(`/repos/${username}/${repo.name}/languages`),
-]));
-const languageBytes = new Map();
-for (const [, breakdown] of repoLanguages) {
-  for (const language of Object.keys(breakdown)) {
-    languageBytes.set(language, (languageBytes.get(language) ?? 0) + 1);
-  }
-}
-const languages = [...languageBytes.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+const profile = getProfile();
+const reze = await readFile(new URL("../assets/reze-cropped.png", import.meta.url), "base64");
 await mkdir(outputDir, { recursive: true });
-await Promise.all([
-  writeFile(new URL("profile.svg", outputDir), profileCard(contributions, repos.length)),
-  writeFile(new URL("languages.svg", outputDir), languagesCard(languages)),
-  writeFile(new URL("stats.svg", outputDir), statsCard(repos, contributions, contributionStats)),
-]);
-console.log(`Generated three profile cards: ${contributions.total} contributions, ${repos.length} repos, ${languages.length} languages.`);
+await writeFile(new URL("profile.svg", outputDir), renderProfile(profile, reze));
+console.log(`Generated profile: ${profile.total} contributions, ${profile.stars} stars, ${profile.publicRepos} public repos, ${profile.languages.length} languages.`);

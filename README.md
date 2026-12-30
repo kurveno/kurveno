@@ -1,18 +1,7 @@
-## Stats
+<img src="./assets/generated/profile.svg" width="100%" alt="kurveno's yearly GitHub contributions, languages across public repos, and stats alongside Reze from Chainsaw Man">
 
-<table width="100%">
-  <tbody>
-    <tr>
-      <td width="62%" valign="middle">
-        <img src="./assets/generated/profile.svg" width="684" height="220" alt="GitHub activity for kurveno">
-        <br>
-        <img src="./assets/generated/languages.svg" width="684" height="220" alt="All repository languages and their share of public repositories">
-        <br>
-        <img src="./assets/generated/stats.svg" width="684" height="220" alt="GitHub profile statistics">
-      </td>
-      <td width="38%" align="center" valign="middle">
-        <a href="https://chainsawman.dog/movie_reze/character/"><img src="./assets/reze-cropped.png" width="250" height="682" alt="Reze, full-body character art from Chainsaw Man"></a>
-      </td>
-    </tr>
-  </tbody>
-</table>
+<p align="center">
+  <img src="https://hits.sh/github.com/kurveno.svg?view=today-total&amp;style=for-the-badge&amp;label=README%20views%20%C2%B7%20today%20%2F%20total&amp;labelColor=647F93&amp;color=B45E76" alt="Estimated README views today and in total, counted by Hits.sh">
+</p>
+
+<!-- Reze artwork: https://chainsawman.dog/movie_reze/character/ -->
