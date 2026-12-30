@@ -9,15 +9,15 @@ const outputDir = new URL("../assets/generated/", import.meta.url);
 const profileSvg = new URL("profile.svg", outputDir);
 const privateStatsUrl = new URL("private-stats.json", outputDir);
 const palette = {
-  background: "#fffaf8",
-  border: "#eadde1",
-  ink: "#38343a",
-  muted: "#70656d",
-  rose: "#b45e76",
-  blue: "#557891",
-  leaf: "#5e7c60",
+  background: "var(--bg)",
+  border: "var(--border)",
+  ink: "var(--ink)",
+  muted: "var(--muted)",
+  rose: "var(--rose)",
+  blue: "var(--blue)",
+  leaf: "var(--leaf)",
 };
-const colors = ["#cf8191", "#8faec2", "#90ab8a", "#dfb76f", "#b5a1bb", "#8bbdb7", "#d39a7c", "#9babb5"];
+const colors = Array.from({ length: 8 }, (_, index) => `var(--c${index})`);
 const number = new Intl.NumberFormat("en-US").format;
 
 function getPublicContributionCalendar() {
@@ -177,11 +177,11 @@ function escapeXml(value) {
 }
 
 function text(x, y, value, size, fill = palette.ink, weight = 400, anchor = "start") {
-  return `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${escapeXml(value)}</text>`;
+  return `<text x="${x}" y="${y}" style="fill:${fill}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${escapeXml(value)}</text>`;
 }
 
 function rule(y, x = 30, width = 624) {
-  return `<path d="M${x} ${y}H${x + width}" stroke="${palette.border}" stroke-width="1.5"/>`;
+  return `<path d="M${x} ${y}H${x + width}" style="stroke:${palette.border}" stroke-width="1.5"/>`;
 }
 
 function profileCard({ monthly, total, activity }) {
@@ -190,7 +190,7 @@ function profileCard({ monthly, total, activity }) {
   const bars = monthly.map((value, index) => {
     const height = Math.max(value ? 5 : 3, Math.round(value * 114 / max));
     const x = 56 + index * 52;
-    return `<rect x="${x - 19}" y="${216 - height}" width="38" height="${height}" rx="5" fill="${colors[index % 3]}" opacity="${value ? 1 : 0.35}"/>`
+    return `<rect x="${x - 19}" y="${216 - height}" width="38" height="${height}" rx="5" style="fill:${colors[index % 3]}" opacity="${value ? 1 : 0.35}"/>`
       + text(x, 246, months[index], 18, palette.muted, 500, "middle");
   });
   const count = activity.totalRepositoriesWithContributedCommits;
@@ -215,7 +215,7 @@ function languagesCard({ languages }) {
   let offset = 30;
   for (const [index, [, count]] of languages.entries()) {
     const right = offset + count * 624 / total;
-    content.push(`<rect x="${offset.toFixed(2)}" y="69" width="${(right - offset).toFixed(2)}" height="16" fill="${colors[index % colors.length]}"/>`);
+    content.push(`<rect x="${offset.toFixed(2)}" y="69" width="${(right - offset).toFixed(2)}" height="16" style="fill:${colors[index % colors.length]}"/>`);
     offset = right;
   }
   content.push("</g>");
@@ -226,7 +226,7 @@ function languagesCard({ languages }) {
     const x = 30 + (index % 2) * 326;
     const y = Math.round(104 + (Math.floor(index / 2) + 0.5) * step + size / 3);
     const share = Math.round(count * 100 / total);
-    content.push(`<circle cx="${x + 7}" cy="${y - Math.round(size / 3)}" r="${Math.min(7, size / 3)}" fill="${colors[index % colors.length]}"/>`);
+    content.push(`<circle cx="${x + 7}" cy="${y - Math.round(size / 3)}" r="${Math.min(7, size / 3)}" style="fill:${colors[index % colors.length]}"/>`);
     content.push(text(x + 24, y, name, Math.min(size, Math.floor(325 / name.length)), palette.ink, 550));
     content.push(text(x + 298, y, `${share}%`, size, palette.muted, 500, "end"));
   });
@@ -258,15 +258,41 @@ function renderProfile(profile, reze) {
   const cards = [profileCard, languagesCard, statsCard];
   const height = cards.length * cardHeight + (cards.length - 1) * gap;
   const stack = cards.map((render, index) => `<g transform="translate(0 ${index * (cardHeight + gap)})">
-    <rect x="1" y="1" width="682" height="${cardHeight - 2}" rx="15" fill="${palette.background}" stroke="${palette.border}" stroke-width="2"/>
+    <rect x="1" y="1" width="682" height="${cardHeight - 2}" rx="15" style="fill:${palette.background};stroke:${palette.border}" stroke-width="2"/>
     ${render(profile).join("\n    ")}
   </g>`).join("\n  ");
   // The 330 x 900 PNG has 52 transparent rows above the hair and 8 below the shoes.
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1008" height="${height}" viewBox="0 0 1008 ${height}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif" role="img">
   <title>${username}: GitHub activity, languages and stats with Reze</title>
-  <style>@media (prefers-color-scheme: dark) { #backdrop { fill: #f6eef1; } }</style>
+  <style>
+    :root { color-scheme: light dark; }
+    :root {
+      --bg: #fffaf8;
+      --border: #eadde1;
+      --ink: #38343a;
+      --muted: #70656d;
+      --rose: #b45e76;
+      --blue: #557891;
+      --leaf: #5e7c60;
+      --c0: #cf8191; --c1: #8faec2; --c2: #90ab8a; --c3: #dfb76f;
+      --c4: #b5a1bb; --c5: #8bbdb7; --c6: #d39a7c; --c7: #9babb5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #211b1f;
+        --border: #3d323a;
+        --ink: #ece3e8;
+        --muted: #a4969f;
+        --rose: #e28ca1;
+        --blue: #8fb7d1;
+        --leaf: #8fae91;
+        --c0: #d88fa0; --c1: #9cbdd2; --c2: #9cba97; --c3: #e5c27f;
+        --c4: #c3aecb; --c5: #99c9c3; --c6: #dfa88a; --c7: #a8bac7;
+      }
+    }
+  </style>
   ${stack}
-  <rect id="backdrop" x="699" width="309" height="${height}" rx="15" fill="none"/>
+  <rect id="backdrop" x="699" width="309" height="${height}" rx="15" style="fill:${palette.background}"/>
   <svg x="688" width="320" height="${height}" viewBox="0 52 320 840" overflow="hidden">
     <image width="330" height="900" xlink:href="data:image/png;base64,${reze}"/>
   </svg>
