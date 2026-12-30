@@ -31,8 +31,14 @@ jobs:
           node-version: 22
       - name: Generate SVG cards
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/generate-profile-cards.mjs
+          # Classic PAT with repo scope, or a fine-grained token that can read all owned repos.
+          GH_TOKEN: ${{ secrets.PROFILE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Set PROFILE_TOKEN to refresh private repository counts; keeping the existing card."
+            exit 0
+          fi
+          node scripts/generate-profile-cards.mjs
       - name: Commit updated cards
         run: |
           git add assets/generated/profile.svg

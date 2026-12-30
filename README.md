@@ -1,4 +1,4 @@
-<img src="./assets/generated/profile.svg" width="100%" alt="kurveno's yearly GitHub contributions, languages across public repos, and stats alongside Reze from Chainsaw Man">
+<img src="./assets/generated/profile.svg" width="100%" alt="kurveno's yearly GitHub contributions, languages across owned repos, and stats alongside Reze from Chainsaw Man">
 
 <p align="center">
   <strong>README views · today / total · estimated, not unique visitors</strong><br>

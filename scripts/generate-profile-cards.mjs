@@ -19,9 +19,10 @@ const number = new Intl.NumberFormat("en-US").format;
 
 function getProfile() {
   const query = `query($login: String!, $from: DateTime!, $to: DateTime!, $endCursor: String) {
+    viewer { login }
     user(login: $login) {
       followers { totalCount }
-      repositories(first: 100, after: $endCursor, privacy: PUBLIC, ownerAffiliations: [OWNER]) {
+      repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) {
         pageInfo { hasNextPage endCursor }
         nodes {
           stargazerCount
@@ -44,6 +45,9 @@ function getProfile() {
     "api", "graphql", "--paginate", "--slurp", "-f", `query=${query}`,
     "-f", `login=${username}`, "-f", `from=${year}-01-01T00:00:00Z`, "-f", `to=${today}T23:59:59Z`,
   ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }));
+  if (pages[0].data.viewer.login !== username) {
+    throw new Error(`Set GH_TOKEN to a ${username} token with private repository access`);
+  }
   const { followers, contributionsCollection: activity } = pages[0].data.user;
   const repos = pages.flatMap(page => page.data.user.repositories.nodes);
   const languageCounts = new Map();
@@ -66,7 +70,7 @@ function getProfile() {
   if (monthly.reduce((sum, count) => sum + count, 0) !== total) {
     throw new Error("Monthly contributions do not match the calendar total");
   }
-  return { activity, monthly, total, languages, stars, publicRepos: repos.length, followers: followers.totalCount };
+  return { activity, monthly, total, languages, stars, ownedRepos: repos.length, followers: followers.totalCount };
 }
 
 function escapeXml(value) {
@@ -136,10 +140,10 @@ function languagesCard({ languages }) {
   return content;
 }
 
-function statsCard({ activity, stars, publicRepos, followers }) {
+function statsCard({ activity, stars, ownedRepos, followers }) {
   const metrics = [
     ["Stars", stars, palette.rose],
-    ["Public repos", publicRepos, palette.blue],
+    ["Owned repos", ownedRepos, palette.blue],
     ["Followers", followers, palette.leaf],
     [`Commits in ${year}`, activity.totalCommitContributions, palette.blue],
     [`PRs in ${year}`, activity.totalPullRequestContributions, palette.leaf],
@@ -180,4 +184,4 @@ const profile = getProfile();
 const reze = await readFile(new URL("../assets/reze-cropped.png", import.meta.url), "base64");
 await mkdir(outputDir, { recursive: true });
 await writeFile(new URL("profile.svg", outputDir), renderProfile(profile, reze));
-console.log(`Generated profile: ${profile.total} contributions, ${profile.stars} stars, ${profile.publicRepos} public repos, ${profile.languages.length} languages.`);
+console.log(`Generated profile: ${profile.total} contributions, ${profile.stars} stars, ${profile.ownedRepos} owned repos, ${profile.languages.length} languages.`);
