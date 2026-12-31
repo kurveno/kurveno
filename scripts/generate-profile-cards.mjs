@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 
@@ -20,28 +19,6 @@ const palette = {
 const colors = Array.from({ length: 8 }, (_, index) => `var(--c${index})`);
 const number = new Intl.NumberFormat("en-US").format;
 
-function getPublicContributionCalendar() {
-  const html = execFileSync("curl", [
-    "-fsSL", `https://github.com/users/${username}/contributions?from=${year}-01-01&to=${today}`,
-  ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
-  const daily = new Map();
-  for (const match of html.matchAll(/<td\b([^>]*\bdata-date="(\d{4}-\d{2}-\d{2})"[^>]*)>/g)) {
-    const [, attributes, date] = match;
-    const id = attributes.match(/\bid="([^"]+)"/)?.[1];
-    if (!id) continue;
-    const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const tooltip = html.match(new RegExp(`for="${escapedId}"[^>]*>([^<]+)</tool-tip>`))?.[1] ?? "";
-    const count = tooltip.startsWith("No contributions") ? 0 : Number((tooltip.match(/^([\d,]+) contributions?/) ?? [])[1]?.replaceAll(",", ""));
-    if (!Number.isFinite(count)) throw new Error(`Could not read contributions for ${date}`);
-    daily.set(date, count);
-  }
-  if (!daily.size) throw new Error("Could not read the public GitHub contribution calendar");
-  const monthly = Array(12).fill(0);
-  for (const [date, count] of daily) monthly[Number(date.slice(5, 7)) - 1] += count;
-  const total = [...daily.values()].reduce((sum, count) => sum + count, 0);
-  return { contributionCalendar: { totalContributions: total }, monthly };
-}
-
 function summarizeRepos(repos) {
   const languageCounts = new Map();
   let stars = 0;
@@ -57,12 +34,11 @@ function summarizeRepos(repos) {
 
 async function getProfile() {
   const token = process.env.PROFILE_TOKEN || process.env.GH_TOKEN || "";
-  const query = `query($login: String!, $from: DateTime!, $to: DateTime!, $endCursor: String) {
+  const query = `query($login: String!, $from: DateTime!, $to: DateTime!) {
     viewer { login }
     user(login: $login) {
       followers { totalCount }
-      repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) {
-        pageInfo { hasNextPage endCursor }
+      repositories(first: 100, ownerAffiliations: [OWNER]) {
         nodes { isPrivate stargazerCount languages(first: 100) { nodes { name } pageInfo { hasNextPage } } }
       }
       contributionsCollection(from: $from, to: $to) {
@@ -74,39 +50,29 @@ async function getProfile() {
       }
     }
   }`;
-  const postGraphql = (authToken) => {
-    const pages = [];
-    let cursor = null;
-    do {
-      const args = ["-fsSL", "-X", "POST", "https://api.github.com/graphql", "-H", "Content-Type: application/json"];
-      if (authToken) args.push("-H", `Authorization: Bearer ${authToken}`);
-      args.push("-d", JSON.stringify({
+  const postGraphql = async (authToken) => {
+    const response = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify({
         query,
-        variables: { login: username, from: `${year}-01-01T00:00:00Z`, to: `${today}T23:59:59Z`, endCursor: cursor },
-      }));
-      const response = JSON.parse(execFileSync("curl", args, { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }));
-      if (!response.data?.user) throw new Error(JSON.stringify(response.errors ?? response));
-      pages.push(response.data);
-      cursor = response.data.user.repositories.pageInfo.hasNextPage
-        ? response.data.user.repositories.pageInfo.endCursor
-        : null;
-    } while (cursor);
-    return pages;
+        variables: { login: username, from: `${year}-01-01T00:00:00Z`, to: `${today}T23:59:59Z` },
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.data?.user) throw new Error(JSON.stringify(payload.errors ?? payload));
+    return payload.data;
   };
-  let pages;
-  if (token) {
-    try {
-      pages = postGraphql(token);
-    } catch (error) {
-      console.warn(`Authenticated GraphQL query failed; using the public profile. ${error.message}`);
-      pages = postGraphql("");
-    }
-  } else {
-    pages = postGraphql("");
-  }
-  const { followers, contributionsCollection: activity } = pages[0].user;
-  const repos = pages.flatMap(page => page.user.repositories.nodes);
-  const canSeePrivate = pages[0].viewer.login === username && repos.some(repo => repo.isPrivate);
+  const data = await postGraphql(token).catch(async (error) => {
+    console.warn(`Authenticated GraphQL query failed; using the public profile. ${error.message}`);
+    return postGraphql("");
+  });
+  const { followers, contributionsCollection: activity } = data.user;
+  const repos = data.user.repositories.nodes;
+  const canSeePrivate = data.viewer.login === username && repos.some(repo => repo.isPrivate);
   let languageCounts = new Map();
   let ownedRepos;
   let stars;
@@ -138,20 +104,13 @@ async function getProfile() {
     stars = publicSummary.stars + (privateStats.stars ?? 0);
   }
   const languages = [...languageCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"));
-  let monthly = Array(12).fill(0);
+  const monthly = Array(12).fill(0);
   for (const { contributionDays } of activity.contributionCalendar.weeks) {
     for (const { date, contributionCount } of contributionDays) {
       if (date.startsWith(year)) monthly[Number(date.slice(5, 7)) - 1] += contributionCount;
     }
   }
-  let total = activity.contributionCalendar.totalContributions;
-  try {
-    const publicCalendar = getPublicContributionCalendar();
-    monthly = publicCalendar.monthly;
-    total = publicCalendar.contributionCalendar.totalContributions;
-  } catch (error) {
-    console.warn(`Public contribution calendar failed; using GraphQL totals. ${error.message}`);
-  }
+  const total = activity.contributionCalendar.totalContributions;
   if (monthly.reduce((sum, count) => sum + count, 0) !== total) {
     throw new Error("Monthly contributions do not match the calendar total");
   }
