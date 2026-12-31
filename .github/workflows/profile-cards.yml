@@ -3,14 +3,13 @@ name: Build profile cards
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "*/5 * * * *"
   push:
     branches:
       - master
     paths:
       - README.md
       - assets/reze-cropped.png
-      - assets/generated/private-stats.json
       - scripts/generate-profile-cards.mjs
       - .github/workflows/profile-cards.yml
 
@@ -29,10 +28,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate SVG cards
         env:
-          GH_TOKEN: ${{ secrets.PROFILE_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.PROFILE_TOKEN }}
         run: |
-          if [ -z "${{ secrets.PROFILE_TOKEN }}" ]; then
-            echo "::notice::PROFILE_TOKEN is not set; preserving private repository metadata while refreshing public data."
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set PROFILE_TOKEN to a token that can read private repositories."
+            exit 1
           fi
           node scripts/generate-profile-cards.mjs
       - name: Commit updated cards

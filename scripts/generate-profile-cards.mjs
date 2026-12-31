@@ -1,12 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
 
 const username = "kurveno";
 const today = new Date().toISOString().slice(0, 10);
 const year = today.slice(0, 4);
 const outputDir = new URL("../assets/generated/", import.meta.url);
 const profileSvg = new URL("profile.svg", outputDir);
-const privateStatsUrl = new URL("private-stats.json", outputDir);
 const palette = {
   background: "var(--bg)",
   border: "var(--border)",
@@ -73,36 +71,11 @@ async function getProfile() {
   const { followers, contributionsCollection: activity } = data.user;
   const repos = data.user.repositories.nodes;
   const canSeePrivate = data.viewer.login === username && repos.some(repo => repo.isPrivate);
-  let languageCounts = new Map();
-  let ownedRepos;
-  let stars;
-  if (canSeePrivate) {
-    const summary = summarizeRepos(repos);
-    languageCounts = summary.languageCounts;
-    ownedRepos = repos.length;
-    stars = summary.stars;
-    const privateRepos = repos.filter(repo => repo.isPrivate);
-    const privateSummary = summarizeRepos(privateRepos);
-    await writeFile(privateStatsUrl, `${JSON.stringify({
-      count: privateRepos.length,
-      languages: Object.fromEntries(privateSummary.languageCounts),
-      stars: privateSummary.stars,
-    }, null, 2)}\n`);
-  } else {
-    const publicSummary = summarizeRepos(repos);
-    let privateStats = { count: 0, languages: {}, stars: 0 };
-    try {
-      privateStats = JSON.parse(readFileSync(privateStatsUrl, "utf8"));
-    } catch (error) {
-      console.warn(`Could not read ${privateStatsUrl.pathname}; using public repository stats only.`);
-    }
-    languageCounts = publicSummary.languageCounts;
-    for (const [name, count] of Object.entries(privateStats.languages ?? {})) {
-      languageCounts.set(name, (languageCounts.get(name) ?? 0) + count);
-    }
-    ownedRepos = repos.length + (privateStats.count ?? 0);
-    stars = publicSummary.stars + (privateStats.stars ?? 0);
+  if (!canSeePrivate) {
+    throw new Error(`Set PROFILE_TOKEN to a ${username} token that can read private repositories`);
   }
+  const { languageCounts, stars } = summarizeRepos(repos);
+  const ownedRepos = repos.length;
   const languages = [...languageCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"));
   const monthly = Array(12).fill(0);
   for (const { contributionDays } of activity.contributionCalendar.weeks) {
