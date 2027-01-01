@@ -54,29 +54,24 @@ async function postGraphql(query, variables, authToken) {
 }
 
 async function getStarDates(reposDetail, authToken) {
-  const query = `query($owner: String!, $name: String!, $cursor: String) {
-    repository(owner: $owner, name: $name) {
-      stargazers(first: 100, after: $cursor, orderBy: { field: STARRED_AT, direction: DESC }) {
-        pageInfo { hasNextPage endCursor }
-        edges { starredAt }
-      }
-    }
-  }`;
   const dates = [];
   for (const repo of reposDetail) {
     if (!repo.stargazerCount) continue;
-    let cursor = null;
-    let fetched = 0;
-    do {
-      const data = await requestGraphql(query, { owner: username, name: repo.name, cursor }, authToken);
-      const connection = data.repository?.stargazers;
-      if (!connection) break;
-      for (const edge of connection.edges) {
-        if (edge?.starredAt) dates.push(edge.starredAt.slice(0, 10));
+    const url = (page) => `https://api.github.com/repos/${username}/${repo.name}/stargazers?per_page=100&page=${page}`;
+    for (let page = 1; page <= 20; page++) {
+      const headers = { Accept: "application/vnd.github.star+json" };
+      let response = await fetch(url(page), { headers: authToken ? { ...headers, Authorization: `Bearer ${authToken}` } : headers });
+      if (!response.ok && authToken && (response.status === 403 || response.status === 404)) {
+        response = await fetch(url(page), { headers });
       }
-      fetched += connection.edges.length;
-      cursor = connection.pageInfo.hasNextPage && fetched < 2000 ? connection.pageInfo.endCursor : null;
-    } while (cursor);
+      if (!response.ok) throw new Error(`stargazers for ${repo.name} returned ${response.status}`);
+      const batch = await response.json();
+      if (!Array.isArray(batch)) throw new Error(`unexpected stargazers payload for ${repo.name}`);
+      for (const item of batch) {
+        if (item?.starred_at) dates.push(item.starred_at.slice(0, 10));
+      }
+      if (batch.length < 100) break;
+    }
   }
   return dates;
 }
