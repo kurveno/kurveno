@@ -1,0 +1,149 @@
+const REFRESH_MS = 10000;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const number = new Intl.NumberFormat("en-US").format;
+
+const cardsRoot = document.getElementById("cards");
+const artworkImg = document.getElementById("artwork");
+let signature = "";
+let artworkName = "";
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function profileUrl(username, params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return `https://github.com/${username}${query ? `?${query}` : ""}`;
+}
+
+function languageUrl(username, language) {
+  return `${profileUrl(username, { tab: "repositories" })}&language=${encodeURIComponent(language.toLowerCase())}`;
+}
+
+function searchUrl(username, kind, year) {
+  const range = `created:${year}-01-01..${year}-12-31`;
+  return `https://github.com/search?q=${encodeURIComponent(`author:${username} type:${kind} ${range}`)}&type=${kind === "pr" ? "pullrequests" : "issues"}`;
+}
+
+function activityCard(data) {
+  const { username, year, monthly, total } = data;
+  const max = Math.max(1, ...monthly);
+  const bars = monthly.map((value, index) => {
+    const height = Math.max(value ? 5 : 3, Math.round(value * 114 / max));
+    const label = `${MONTHS[index]} ${year}: ${number(value)} contribution${value === 1 ? "" : "s"}`;
+    return `<a class="bar-slot tip" href="${profileUrl(username, { tab: "overview" })}" data-tip="${esc(label)}" aria-label="${esc(label)}">
+        <span class="bar" style="height:${height}px;background:var(--c${index % 3});opacity:${value ? 1 : 0.35}"></span>
+        <span class="bar-label">${MONTHS[index]}</span>
+      </a>`;
+  }).join("");
+  const repoCount = data.activity.totalRepositoriesWithContributedCommits;
+  return `<section class="card">
+      <div class="card-head">
+        <div class="head-left">
+          <a class="username" href="${profileUrl(username)}">${esc(username)}</a>
+          <p class="sub">${number(repoCount)} ${repoCount === 1 ? "repo" : "repos"} with commits in ${esc(year)}</p>
+        </div>
+        <div class="head-right">
+          <a class="total" href="${profileUrl(username, { tab: "overview" })}">${number(total)}</a>
+          <p class="sub">contributions in ${esc(year)}</p>
+        </div>
+      </div>
+      <hr class="rule">
+      <div class="bars">${bars}</div>
+    </section>`;
+}
+
+function languagesCard(data) {
+  const { username, languages } = data;
+  const total = languages.reduce((sum, [, count]) => sum + count, 0);
+  const head = `<div class="card-head">
+      <h2 class="card-title">Languages by repo</h2>
+      <p class="sub">${languages.length} ${languages.length === 1 ? "language" : "languages"}</p>
+    </div>`;
+  if (!languages.length) {
+    return `<section class="card">${head}<p class="sub">No public language data yet</p></section>`;
+  }
+  const segments = languages.map(([name, count], index) => {
+    const share = Math.round(count * 100 / total);
+    const label = `${name}: ${share}% (${number(count)} ${count === 1 ? "repo" : "repos"})`;
+    return `<a class="bar-segment tip" style="width:${(count / total * 100).toFixed(3)}%;background:var(--c${index % 8})" href="${languageUrl(username, name)}" data-tip="${esc(label)}" aria-label="${esc(label)}"></a>`;
+  }).join("");
+  const rowCount = Math.ceil(languages.length / 2);
+  const step = Math.min(51, 152 / rowCount);
+  const size = Math.min(21, Math.floor(step * 0.73));
+  const rows = languages.map(([name, count], index) => {
+    const share = Math.round(count * 100 / total);
+    const label = `${name}: ${number(count)} ${count === 1 ? "repo" : "repos"}`;
+    return `<a class="lang-row" href="${languageUrl(username, name)}" title="${esc(label)}">
+        <span class="lang-dot" style="background:var(--c${index % 8})"></span>
+        <span class="lang-name">${esc(name)}</span>
+        <span class="lang-share">${share}%</span>
+      </a>`;
+  }).join("");
+  return `<section class="card">
+      ${head}
+      <div class="bar-track">${segments}</div>
+      <div class="lang-grid" style="--row-step:${step.toFixed(2)}px;--lang-size:${size}px">${rows}</div>
+    </section>`;
+}
+
+function statsCard(data) {
+  const { username, year, activity, stars, ownedRepos, followers } = data;
+  const metrics = [
+    ["Stars", stars, "var(--rose)", profileUrl(username, { tab: "stars" })],
+    ["Owned repos", ownedRepos, "var(--blue)", profileUrl(username, { tab: "repositories" })],
+    ["Followers", followers, "var(--leaf)", profileUrl(username, { tab: "followers" })],
+    [`Commits in ${year}`, activity.totalCommitContributions, "var(--blue)", profileUrl(username, { tab: "overview" })],
+    [`PRs in ${year}`, activity.totalPullRequestContributions, "var(--leaf)", searchUrl(username, "pr", year)],
+    [`Issues in ${year}`, activity.totalIssueContributions, "var(--rose)", searchUrl(username, "issue", year)],
+  ];
+  const renderMetric = ([label, value, color, href]) => `<a class="metric" href="${href}" title="${esc(label)}: ${number(value)}">
+      <span class="metric-value" style="color:${color}">${number(value)}</span>
+      <span class="metric-label">${esc(label)}</span>
+    </a>`;
+  const firstRow = metrics.slice(0, 3).map(renderMetric).join("");
+  const secondRow = metrics.slice(3).map(renderMetric).join("");
+  return `<section class="card stats">
+      <h2 class="card-title">GitHub stats</h2>
+      <hr class="rule">
+      <div class="metrics">${firstRow}</div>
+      <hr class="rule">
+      <div class="metrics">${secondRow}</div>
+    </section>`;
+}
+
+function render(data) {
+  cardsRoot.innerHTML = [
+    activityCard(data),
+    languagesCard(data),
+    statsCard(data),
+  ].join("");
+  if (data.artwork && data.artwork !== artworkName) {
+    artworkName = data.artwork;
+    artworkImg.src = `./${artworkName}`;
+  }
+}
+
+async function poll() {
+  try {
+    const response = await fetch(`./profile.json?ts=${Date.now()}`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const text = await response.text();
+    if (text !== signature) {
+      signature = text;
+      render(JSON.parse(text));
+    }
+  } catch (error) {
+    console.warn("Profile refresh failed:", error.message);
+  } finally {
+    setTimeout(poll, REFRESH_MS);
+  }
+}
+
+poll();

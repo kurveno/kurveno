@@ -12,6 +12,9 @@ on:
       - assets/artwork.*
       - assets/reze-cropped.png
       - scripts/generate-profile-cards.mjs
+      - docs/*.html
+      - docs/*.css
+      - docs/*.js
       - .github/workflows/profile-cards.yml
 
 permissions:
