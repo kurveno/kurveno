@@ -131,6 +131,30 @@ a:focus-visible {
   transform: translateX(-50%) translateY(0);
 }
 
+/* Keep tooltips inside the card at the edges */
+.bars .bar-slot:first-child::after,
+.bar-track .bar-segment:first-child::after {
+  left: 0;
+  transform: translateX(0) translateY(4px);
+}
+
+.bars .bar-slot:first-child:hover::after,
+.bar-track .bar-segment:first-child:hover::after {
+  transform: translateX(0) translateY(0);
+}
+
+.bars .bar-slot:last-child::after,
+.bar-track .bar-segment:last-child::after {
+  left: auto;
+  right: 0;
+  transform: translateX(0) translateY(4px);
+}
+
+.bars .bar-slot:last-child:hover::after,
+.bar-track .bar-segment:last-child:hover::after {
+  transform: translateX(0) translateY(0);
+}
+
 /* Card head */
 .card-head {
   display: flex;
