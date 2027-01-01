@@ -26,6 +26,20 @@ function languageUrl(username, language) {
   return `${profileUrl(username, { tab: "repositories" })}&language=${encodeURIComponent(language.toLowerCase())}`;
 }
 
+function overviewRangeUrl(username, from, to) {
+  return profileUrl(username, { tab: "overview", from, to });
+}
+
+function commitsUrl(username, from, to) {
+  return `https://github.com/search?q=${encodeURIComponent(`author:${username} author-date:${from}..${to}`)}&type=commits`;
+}
+
+function monthRange(year, index) {
+  const month = String(index + 1).padStart(2, "0");
+  const lastDay = new Date(Date.UTC(Number(year), index + 1, 0)).getUTCDate();
+  return [`${year}-${month}-01`, `${year}-${month}-${String(lastDay).padStart(2, "0")}`];
+}
+
 function searchUrl(username, kind, year) {
   const range = `created:${year}-01-01..${year}-12-31`;
   return `https://github.com/search?q=${encodeURIComponent(`author:${username} type:${kind} ${range}`)}&type=${kind === "pr" ? "pullrequests" : "issues"}`;
@@ -34,10 +48,13 @@ function searchUrl(username, kind, year) {
 function activityCard(data) {
   const { username, year, monthly, total } = data;
   const max = Math.max(1, ...monthly);
+  const yearRange = [`${year}-01-01`, `${year}-12-31`];
+  const overviewUrl = overviewRangeUrl(username, ...yearRange);
   const bars = monthly.map((value, index) => {
     const height = Math.max(value ? 5 : 3, Math.round(value * 114 / max));
     const label = `${MONTHS[index]} ${year}: ${number(value)} contribution${value === 1 ? "" : "s"}`;
-    return `<a class="bar-slot tip" href="${profileUrl(username, { tab: "overview" })}" data-tip="${esc(label)}" aria-label="${esc(label)}">
+    const href = commitsUrl(username, ...monthRange(year, index));
+    return `<a class="bar-slot tip" href="${href}" data-tip="${esc(label)}" aria-label="${esc(label)}">
         <span class="bar" style="height:${height}px;background:var(--c${index % 3});opacity:${value ? 1 : 0.35}"></span>
         <span class="bar-label">${MONTHS[index]}</span>
       </a>`;
@@ -47,11 +64,11 @@ function activityCard(data) {
       <div class="card-head">
         <div class="head-left">
           <a class="username" href="${profileUrl(username)}">${esc(username)}</a>
-          <p class="sub">${number(repoCount)} ${repoCount === 1 ? "repo" : "repos"} with commits in ${esc(year)}</p>
+          <a class="sub sub-link" href="${overviewUrl}">${number(repoCount)} ${repoCount === 1 ? "repo" : "repos"} with commits in ${esc(year)}</a>
         </div>
         <div class="head-right">
-          <a class="total" href="${profileUrl(username, { tab: "overview" })}">${number(total)}</a>
-          <p class="sub">contributions in ${esc(year)}</p>
+          <a class="total" href="${overviewUrl}">${number(total)}</a>
+          <a class="sub sub-link" href="${overviewUrl}">contributions in ${esc(year)}</a>
         </div>
       </div>
       <hr class="rule">
@@ -99,7 +116,7 @@ function statsCard(data) {
     ["Stars", stars, "var(--rose)", profileUrl(username, { tab: "stars" })],
     ["Owned repos", ownedRepos, "var(--blue)", profileUrl(username, { tab: "repositories" })],
     ["Followers", followers, "var(--leaf)", profileUrl(username, { tab: "followers" })],
-    [`Commits in ${year}`, activity.totalCommitContributions, "var(--blue)", profileUrl(username, { tab: "overview" })],
+    [`Commits in ${year}`, activity.totalCommitContributions, "var(--blue)", commitsUrl(username, `${year}-01-01`, `${year}-12-31`)],
     [`PRs in ${year}`, activity.totalPullRequestContributions, "var(--leaf)", searchUrl(username, "pr", year)],
     [`Issues in ${year}`, activity.totalIssueContributions, "var(--rose)", searchUrl(username, "issue", year)],
   ];
