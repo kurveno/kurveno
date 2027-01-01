@@ -1,24 +1,10 @@
 {
   "username": "kurveno",
   "year": "2027",
+  "currentYear": "2027",
   "followers": 73,
   "stars": 357,
   "ownedRepos": 10,
-  "total": 25,
-  "monthly": [
-    25,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0
-  ],
   "languages": [
     [
       "Rust",
@@ -77,11 +63,76 @@
       1
     ]
   ],
-  "activity": {
-    "totalCommitContributions": 7,
-    "totalIssueContributions": 0,
-    "totalPullRequestContributions": 0,
-    "totalRepositoriesWithContributedCommits": 1
+  "years": {
+    "2025": {
+      "total": 1,
+      "monthly": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "activity": {
+        "totalCommitContributions": 0,
+        "totalIssueContributions": 0,
+        "totalPullRequestContributions": 0,
+        "totalRepositoriesWithContributedCommits": 0
+      }
+    },
+    "2026": {
+      "total": 977,
+      "monthly": [
+        0,
+        0,
+        0,
+        0,
+        8,
+        30,
+        184,
+        165,
+        116,
+        99,
+        68,
+        307
+      ],
+      "activity": {
+        "totalCommitContributions": 801,
+        "totalIssueContributions": 3,
+        "totalPullRequestContributions": 5,
+        "totalRepositoriesWithContributedCommits": 10
+      }
+    },
+    "2027": {
+      "total": 25,
+      "monthly": [
+        25,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "activity": {
+        "totalCommitContributions": 7,
+        "totalIssueContributions": 0,
+        "totalPullRequestContributions": 0,
+        "totalRepositoriesWithContributedCommits": 1
+      }
+    }
   },
   "artwork": "artwork.png"
 }
