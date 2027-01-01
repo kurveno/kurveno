@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -7,6 +7,7 @@ const today = new Date().toISOString().slice(0, 10);
 const year = today.slice(0, 4);
 const outputDir = new URL("../assets/generated/", import.meta.url);
 const profileSvg = new URL("profile.svg", outputDir);
+const docsDir = new URL("../docs/", import.meta.url);
 const palette = {
   background: "var(--bg)",
   border: "var(--border)",
@@ -257,7 +258,7 @@ async function loadArtwork() {
     try {
       const data = await readFile(fileUrl, "base64");
       if (!data) throw new Error(`${fileUrl.pathname} is empty`);
-      return { data, mime, source: fileUrl.pathname };
+      return { data, mime, source: fileUrl.pathname, fileUrl, extension };
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
@@ -265,9 +266,34 @@ async function loadArtwork() {
   throw new Error("No artwork found; add assets/artwork.png (or .jpg/.webp/.gif/.avif/.svg)");
 }
 
+async function writeSiteData(profile, artwork) {
+  await mkdir(docsDir, { recursive: true });
+  const artworkName = `artwork${artwork.extension}`;
+  await copyFile(artwork.fileUrl, new URL(artworkName, docsDir));
+  const data = {
+    username,
+    year,
+    followers: profile.followers,
+    stars: profile.stars,
+    ownedRepos: profile.ownedRepos,
+    total: profile.total,
+    monthly: profile.monthly,
+    languages: profile.languages,
+    activity: {
+      totalCommitContributions: profile.activity.totalCommitContributions,
+      totalIssueContributions: profile.activity.totalIssueContributions,
+      totalPullRequestContributions: profile.activity.totalPullRequestContributions,
+      totalRepositoriesWithContributedCommits: profile.activity.totalRepositoriesWithContributedCommits,
+    },
+    artwork: artworkName,
+  };
+  await writeFile(new URL("profile.json", docsDir), `${JSON.stringify(data, null, 2)}\n`);
+}
+
 const profile = await getProfile();
 const artwork = await loadArtwork();
 await mkdir(outputDir, { recursive: true });
 await writeFile(profileSvg, renderProfile(profile, artwork));
+await writeSiteData(profile, artwork);
 console.log(`Using artwork: ${artwork.source}`);
 console.log(`Generated profile: ${profile.total} contributions, ${profile.stars} stars, ${profile.ownedRepos} owned repos, ${profile.languages.length} languages.`);
