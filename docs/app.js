@@ -80,8 +80,9 @@ function activityCard(data, year, yearData) {
     </section>`;
 }
 
-function languagesCard(data) {
-  const { username, languages } = data;
+function languagesCard(data, year, yearData) {
+  const { username } = data;
+  const languages = yearData.languages ?? [];
   const total = languages.reduce((sum, [, count]) => sum + count, 0);
   const head = `<div class="card-head">
       <h2 class="card-title">Languages by repo</h2>
@@ -115,17 +116,17 @@ function languagesCard(data) {
 }
 
 function statsCard(data, year, yearData) {
-  const { username, stars, ownedRepos, followers } = data;
-  const { activity } = yearData;
+  const { username } = data;
+  const { activity, stars, ownedRepos, followers, followersRecorded } = yearData;
   const metrics = [
-    ["Stars", stars, "var(--rose)", profileUrl(username, { tab: "stars" })],
-    ["Owned repos", ownedRepos, "var(--blue)", profileUrl(username, { tab: "repositories" })],
-    ["Followers", followers, "var(--leaf)", profileUrl(username, { tab: "followers" })],
-    [`Commits in ${year}`, activity.totalCommitContributions, "var(--blue)", commitsUrl(username, `${year}-01-01`, `${year}-12-31`)],
-    [`PRs in ${year}`, activity.totalPullRequestContributions, "var(--leaf)", searchUrl(username, "pr", year)],
-    [`Issues in ${year}`, activity.totalIssueContributions, "var(--rose)", searchUrl(username, "issue", year)],
+    ["Stars", stars, "var(--rose)", profileUrl(username, { tab: "stars" }), `Stars as of ${year}`],
+    ["Owned repos", ownedRepos, "var(--blue)", profileUrl(username, { tab: "repositories" }), `Owned repos as of ${year}`],
+    ["Followers", followers, "var(--leaf)", profileUrl(username, { tab: "followers" }), `Followers${followersRecorded ? ` as of ${year}` : " (all-time; GitHub has no follower history)"}`],
+    [`Commits in ${year}`, activity.totalCommitContributions, "var(--blue)", commitsUrl(username, `${year}-01-01`, `${year}-12-31`), `Commits in ${year}`],
+    [`PRs in ${year}`, activity.totalPullRequestContributions, "var(--leaf)", searchUrl(username, "pr", year), `PRs in ${year}`],
+    [`Issues in ${year}`, activity.totalIssueContributions, "var(--rose)", searchUrl(username, "issue", year), `Issues in ${year}`],
   ];
-  const renderMetric = ([label, value, color, href]) => `<a class="metric" href="${href}" title="${esc(label)}: ${number(value)}">
+  const renderMetric = ([label, value, color, href, tip]) => `<a class="metric" href="${href}" title="${esc(tip)}: ${number(value)}">
       <span class="metric-value" style="color:${color}">${number(value)}</span>
       <span class="metric-label">${esc(label)}</span>
     </a>`;
@@ -151,7 +152,7 @@ function render() {
   const yearData = data.years[activeYear];
   cardsRoot.innerHTML = [
     activityCard(data, activeYear, yearData),
-    languagesCard(data),
+    languagesCard(data, activeYear, yearData),
     statsCard(data, activeYear, yearData),
   ].join("");
   if (data.artwork && data.artwork !== artworkName) {

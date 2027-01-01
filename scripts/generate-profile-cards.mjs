@@ -33,7 +33,7 @@ function summarizeRepos(repos) {
   return { languageCounts, stars };
 }
 
-async function postGraphql(query, variables, authToken) {
+async function requestGraphql(query, variables, authToken) {
   const response = await fetch("https://api.github.com/graphql", {
     method: "POST",
     headers: {
@@ -43,8 +43,56 @@ async function postGraphql(query, variables, authToken) {
     body: JSON.stringify({ query, variables }),
   });
   const payload = await response.json();
-  if (!response.ok || !payload.data?.user) throw new Error(JSON.stringify(payload.errors ?? payload));
+  if (!response.ok || payload.errors?.length) throw new Error(JSON.stringify(payload.errors ?? payload));
   return payload.data;
+}
+
+async function postGraphql(query, variables, authToken) {
+  const data = await requestGraphql(query, variables, authToken);
+  if (!data?.user) throw new Error(JSON.stringify(data));
+  return data;
+}
+
+async function getStarDates(reposDetail, authToken) {
+  const query = `query($owner: String!, $name: String!, $cursor: String) {
+    repository(owner: $owner, name: $name) {
+      stargazers(first: 100, after: $cursor, orderBy: { field: STARRED_AT, direction: DESC }) {
+        pageInfo { hasNextPage endCursor }
+        edges { starredAt }
+      }
+    }
+  }`;
+  const dates = [];
+  for (const repo of reposDetail) {
+    if (!repo.stargazerCount) continue;
+    let cursor = null;
+    let fetched = 0;
+    do {
+      const data = await requestGraphql(query, { owner: username, name: repo.name, cursor }, authToken);
+      const connection = data.repository?.stargazers;
+      if (!connection) break;
+      for (const edge of connection.edges) {
+        if (edge?.starredAt) dates.push(edge.starredAt.slice(0, 10));
+      }
+      fetched += connection.edges.length;
+      cursor = connection.pageInfo.hasNextPage && fetched < 2000 ? connection.pageInfo.endCursor : null;
+    } while (cursor);
+  }
+  return dates;
+}
+
+async function loadHistory() {
+  try {
+    return JSON.parse(await readFile(new URL("history.json", docsDir), "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return {};
+    throw error;
+  }
+}
+
+async function saveHistory(history) {
+  await mkdir(docsDir, { recursive: true });
+  await writeFile(new URL("history.json", docsDir), `${JSON.stringify(history, null, 2)}\n`);
 }
 
 async function getProfile() {
@@ -55,7 +103,7 @@ async function getProfile() {
       followers { totalCount }
       contributionsCollection { contributionYears }
       repositories(first: 100, ownerAffiliations: [OWNER]) {
-        nodes { isPrivate stargazerCount languages(first: 100) { nodes { name } pageInfo { hasNextPage } } }
+        nodes { name createdAt isPrivate stargazerCount languages(first: 100) { nodes { name } pageInfo { hasNextPage } } }
       }
     }
   }`;
@@ -72,6 +120,32 @@ async function getProfile() {
   const { languageCounts, stars } = summarizeRepos(repos);
   const ownedRepos = repos.length;
   const languages = [...languageCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"));
+  const reposDetail = repos.map((repo) => ({
+    name: repo.name,
+    createdAt: repo.createdAt.slice(0, 10),
+    languages: repo.languages.nodes.map(({ name }) => name),
+    stargazerCount: repo.stargazerCount,
+  }));
+
+  const followers = data.user.followers.totalCount;
+  const history = await loadHistory();
+  history.followers = { ...(history.followers ?? {}), [today]: followers };
+  await saveHistory(history);
+  const followersAt = (value) => {
+    const cutoff = `${value}-12-31`;
+    const dates = Object.keys(history.followers).filter((date) => date <= cutoff).sort();
+    return dates.length
+      ? { value: history.followers[dates[dates.length - 1]], recorded: true }
+      : { value: followers, recorded: false };
+  };
+  let starDates = [];
+  let starHistoryAvailable = true;
+  try {
+    starDates = await getStarDates(reposDetail, token);
+  } catch (error) {
+    starHistoryAvailable = false;
+    console.warn(`Star history unavailable; using current totals for every year. ${error.message}`);
+  }
 
   const contributionYears = (data.user.contributionsCollection.contributionYears ?? []).map(String);
   const trackedYears = [...new Set([year, ...contributionYears])]
@@ -110,6 +184,16 @@ async function getProfile() {
     if (monthly.reduce((sum, count) => sum + count, 0) !== total) {
       throw new Error(`Monthly contributions for ${value} do not match the calendar total`);
     }
+    const cutoff = `${value}-12-31`;
+    const reposAtYear = reposDetail.filter((repo) => repo.createdAt <= cutoff);
+    const yearLanguageCounts = new Map();
+    for (const repo of reposAtYear) {
+      for (const name of repo.languages) {
+        yearLanguageCounts.set(name, (yearLanguageCounts.get(name) ?? 0) + 1);
+      }
+    }
+    const yearLanguages = [...yearLanguageCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"));
+    const followerSnapshot = followersAt(value);
     years[value] = {
       total,
       monthly,
@@ -119,13 +203,18 @@ async function getProfile() {
         totalPullRequestContributions: raw.totalPullRequestContributions,
         totalRepositoriesWithContributedCommits: raw.totalRepositoriesWithContributedCommits,
       },
+      stars: starHistoryAvailable ? starDates.filter((date) => date <= cutoff).length : stars,
+      ownedRepos: reposAtYear.length,
+      followers: followerSnapshot.value,
+      followersRecorded: followerSnapshot.recorded,
+      languages: yearLanguages,
     };
   }
   const current = years[year] ?? years[trackedYears[0]];
   return {
     activity: current.activity,
     currentYear: year,
-    followers: data.user.followers.totalCount,
+    followers,
     languages,
     monthly: current.monthly,
     ownedRepos,
