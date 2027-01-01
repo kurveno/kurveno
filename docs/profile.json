@@ -85,7 +85,12 @@
         "totalIssueContributions": 0,
         "totalPullRequestContributions": 0,
         "totalRepositoriesWithContributedCommits": 0
-      }
+      },
+      "stars": 0,
+      "ownedRepos": 0,
+      "followers": 73,
+      "followersRecorded": false,
+      "languages": []
     },
     "2026": {
       "total": 977,
@@ -108,7 +113,69 @@
         "totalIssueContributions": 3,
         "totalPullRequestContributions": 5,
         "totalRepositoriesWithContributedCommits": 10
-      }
+      },
+      "stars": 357,
+      "ownedRepos": 10,
+      "followers": 73,
+      "followersRecorded": false,
+      "languages": [
+        [
+          "Rust",
+          8
+        ],
+        [
+          "Shell",
+          5
+        ],
+        [
+          "JavaScript",
+          3
+        ],
+        [
+          "PowerShell",
+          3
+        ],
+        [
+          "Python",
+          3
+        ],
+        [
+          "Linker Script",
+          2
+        ],
+        [
+          "RPC",
+          2
+        ],
+        [
+          "BibTeX Style",
+          1
+        ],
+        [
+          "C",
+          1
+        ],
+        [
+          "DTrace",
+          1
+        ],
+        [
+          "Jai",
+          1
+        ],
+        [
+          "Makefile",
+          1
+        ],
+        [
+          "Swift",
+          1
+        ],
+        [
+          "TeX",
+          1
+        ]
+      ]
     },
     "2027": {
       "total": 27,
@@ -131,7 +198,69 @@
         "totalIssueContributions": 0,
         "totalPullRequestContributions": 0,
         "totalRepositoriesWithContributedCommits": 1
-      }
+      },
+      "stars": 357,
+      "ownedRepos": 10,
+      "followers": 73,
+      "followersRecorded": true,
+      "languages": [
+        [
+          "Rust",
+          8
+        ],
+        [
+          "Shell",
+          5
+        ],
+        [
+          "JavaScript",
+          3
+        ],
+        [
+          "PowerShell",
+          3
+        ],
+        [
+          "Python",
+          3
+        ],
+        [
+          "Linker Script",
+          2
+        ],
+        [
+          "RPC",
+          2
+        ],
+        [
+          "BibTeX Style",
+          1
+        ],
+        [
+          "C",
+          1
+        ],
+        [
+          "DTrace",
+          1
+        ],
+        [
+          "Jai",
+          1
+        ],
+        [
+          "Makefile",
+          1
+        ],
+        [
+          "Swift",
+          1
+        ],
+        [
+          "TeX",
+          1
+        ]
+      ]
     }
   },
   "artwork": "artwork.png"
