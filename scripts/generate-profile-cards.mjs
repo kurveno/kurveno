@@ -1,4 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const username = "kurveno";
 const today = new Date().toISOString().slice(0, 10);
@@ -184,7 +186,7 @@ function statsCard({ activity, stars, ownedRepos, followers }) {
   return content;
 }
 
-function renderProfile(profile, reze) {
+function renderProfile(profile, artwork) {
   const cardHeight = 270;
   const gap = 15;
   const cards = [profileCard, languagesCard, statsCard];
@@ -195,7 +197,7 @@ function renderProfile(profile, reze) {
   </g>`).join("\n  ");
   // The 330 x 900 PNG has 52 transparent rows above the hair and 8 below the shoes.
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1008" height="${height}" viewBox="0 0 1008 ${height}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif" role="img">
-  <title>${username}: GitHub activity, languages and stats with Reze</title>
+  <title>${username}: GitHub activity, languages and stats</title>
   <style>
     :root { color-scheme: light dark; }
     :root {
@@ -225,14 +227,47 @@ function renderProfile(profile, reze) {
   </style>
   ${stack}
   <rect id="backdrop" x="699" width="309" height="${height}" rx="15" style="fill:${palette.background}"/>
-  <svg x="688" width="320" height="${height}" viewBox="0 52 320 840" overflow="hidden">
-    <image width="330" height="900" xlink:href="data:image/png;base64,${reze}"/>
-  </svg>
+  <clipPath id="artwork"><rect x="699" y="0" width="309" height="${height}" rx="15"/></clipPath>
+  <image clip-path="url(#artwork)" x="699" y="0" width="309" height="${height}" preserveAspectRatio="xMidYMid meet" href="data:${artwork.mime};base64,${artwork.data}" xlink:href="data:${artwork.mime};base64,${artwork.data}"/>
 </svg>\n`;
 }
 
+const artworkMimes = new Map([
+  [".png", "image/png"],
+  [".jpg", "image/jpeg"],
+  [".jpeg", "image/jpeg"],
+  [".webp", "image/webp"],
+  [".gif", "image/gif"],
+  [".avif", "image/avif"],
+  [".svg", "image/svg+xml"],
+]);
+
+async function loadArtwork() {
+  const candidates = [];
+  if (process.env.PROFILE_ARTWORK) {
+    candidates.push(pathToFileURL(resolve(process.env.PROFILE_ARTWORK)));
+  }
+  for (const name of ["artwork.png", "artwork.jpg", "artwork.jpeg", "artwork.webp", "artwork.gif", "artwork.avif", "reze-cropped.png"]) {
+    candidates.push(new URL(`../assets/${name}`, import.meta.url));
+  }
+  for (const fileUrl of candidates) {
+    const extension = fileUrl.pathname.slice(fileUrl.pathname.lastIndexOf(".")).toLowerCase();
+    const mime = artworkMimes.get(extension);
+    if (!mime) continue;
+    try {
+      const data = await readFile(fileUrl, "base64");
+      if (!data) throw new Error(`${fileUrl.pathname} is empty`);
+      return { data, mime, source: fileUrl.pathname };
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  throw new Error("No artwork found; add assets/artwork.png (or .jpg/.webp/.gif/.avif/.svg)");
+}
+
 const profile = await getProfile();
-const reze = await readFile(new URL("../assets/reze-cropped.png", import.meta.url), "base64");
+const artwork = await loadArtwork();
 await mkdir(outputDir, { recursive: true });
-await writeFile(profileSvg, renderProfile(profile, reze));
+await writeFile(profileSvg, renderProfile(profile, artwork));
+console.log(`Using artwork: ${artwork.source}`);
 console.log(`Generated profile: ${profile.total} contributions, ${profile.stars} stars, ${profile.ownedRepos} owned repos, ${profile.languages.length} languages.`);

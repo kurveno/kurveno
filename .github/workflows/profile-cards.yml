@@ -9,6 +9,7 @@ on:
       - master
     paths:
       - README.md
+      - assets/artwork.*
       - assets/reze-cropped.png
       - scripts/generate-profile-cards.mjs
       - .github/workflows/profile-cards.yml
