@@ -55,24 +55,36 @@ async function postGraphql(query, variables, authToken) {
 
 async function getStarDates(reposDetail, authToken) {
   const dates = [];
+  let succeeded = 0;
   for (const repo of reposDetail) {
     if (!repo.stargazerCount) continue;
     const url = (page) => `https://api.github.com/repos/${username}/${repo.name}/stargazers?per_page=100&page=${page}`;
+    let ok = true;
     for (let page = 1; page <= 20; page++) {
       const headers = { Accept: "application/vnd.github.star+json" };
       let response = await fetch(url(page), { headers: authToken ? { ...headers, Authorization: `Bearer ${authToken}` } : headers });
-      if (!response.ok && authToken && (response.status === 403 || response.status === 404)) {
+      if (!response.ok) {
         response = await fetch(url(page), { headers });
       }
-      if (!response.ok) throw new Error(`stargazers for ${repo.name} returned ${response.status}`);
+      if (!response.ok) {
+        ok = false;
+        console.warn(`Could not read stargazers for ${repo.name}: HTTP ${response.status}`);
+        break;
+      }
       const batch = await response.json();
-      if (!Array.isArray(batch)) throw new Error(`unexpected stargazers payload for ${repo.name}`);
+      if (!Array.isArray(batch)) {
+        ok = false;
+        console.warn(`Unexpected stargazers payload for ${repo.name}`);
+        break;
+      }
       for (const item of batch) {
         if (item?.starred_at) dates.push(item.starred_at.slice(0, 10));
       }
       if (batch.length < 100) break;
     }
+    if (ok) succeeded++;
   }
+  if (!succeeded) throw new Error("no stargazer requests succeeded");
   return dates;
 }
 
@@ -125,7 +137,6 @@ async function getProfile() {
   const followers = data.user.followers.totalCount;
   const history = await loadHistory();
   history.followers = { ...(history.followers ?? {}), [today]: followers };
-  await saveHistory(history);
   const followersAt = (value) => {
     const cutoff = `${value}-12-31`;
     const dates = Object.keys(history.followers).filter((date) => date <= cutoff).sort();
@@ -133,14 +144,22 @@ async function getProfile() {
       ? { value: history.followers[dates[dates.length - 1]], recorded: true }
       : { value: followers, recorded: false };
   };
+  const totalStarCount = reposDetail.reduce((sum, repo) => sum + repo.stargazerCount, 0);
   let starDates = [];
-  let starHistoryAvailable = true;
-  try {
-    starDates = await getStarDates(reposDetail, token);
-  } catch (error) {
-    starHistoryAvailable = false;
-    console.warn(`Star history unavailable; using current totals for every year. ${error.message}`);
+  let starHistoryAvailable = false;
+  if (Array.isArray(history.starDates) && history.starDates.length === totalStarCount) {
+    starDates = history.starDates;
+    starHistoryAvailable = true;
+  } else {
+    try {
+      starDates = await getStarDates(reposDetail, token);
+      starHistoryAvailable = true;
+      history.starDates = starDates;
+    } catch (error) {
+      console.warn(`Star history unavailable; using current totals for every year. ${error.message}`);
+    }
   }
+  await saveHistory(history);
 
   const contributionYears = (data.user.contributionsCollection.contributionYears ?? []).map(String);
   const trackedYears = [...new Set([year, ...contributionYears])]
