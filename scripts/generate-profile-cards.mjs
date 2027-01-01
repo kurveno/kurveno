@@ -33,45 +33,37 @@ function summarizeRepos(repos) {
   return { languageCounts, stars };
 }
 
+async function postGraphql(query, variables, authToken) {
+  const response = await fetch("https://api.github.com/graphql", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+  const payload = await response.json();
+  if (!response.ok || !payload.data?.user) throw new Error(JSON.stringify(payload.errors ?? payload));
+  return payload.data;
+}
+
 async function getProfile() {
   const token = process.env.PROFILE_TOKEN || process.env.GH_TOKEN || "";
-  const query = `query($login: String!, $from: DateTime!, $to: DateTime!) {
+  const profileQuery = `query($login: String!) {
     viewer { login }
     user(login: $login) {
       followers { totalCount }
+      contributionsCollection { contributionYears }
       repositories(first: 100, ownerAffiliations: [OWNER]) {
         nodes { isPrivate stargazerCount languages(first: 100) { nodes { name } pageInfo { hasNextPage } } }
       }
-      contributionsCollection(from: $from, to: $to) {
-        totalCommitContributions
-        totalIssueContributions
-        totalPullRequestContributions
-        totalRepositoriesWithContributedCommits
-        contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } }
-      }
     }
   }`;
-  const postGraphql = async (authToken) => {
-    const response = await fetch("https://api.github.com/graphql", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-      },
-      body: JSON.stringify({
-        query,
-        variables: { login: username, from: `${year}-01-01T00:00:00Z`, to: `${today}T23:59:59Z` },
-      }),
-    });
-    const payload = await response.json();
-    if (!response.ok || !payload.data?.user) throw new Error(JSON.stringify(payload.errors ?? payload));
-    return payload.data;
-  };
-  const data = await postGraphql(token).catch(async (error) => {
+  const fetchProfile = (authToken) => postGraphql(profileQuery, { login: username }, authToken);
+  const data = await fetchProfile(token).catch(async (error) => {
     console.warn(`Authenticated GraphQL query failed; using the public profile. ${error.message}`);
-    return postGraphql("");
+    return fetchProfile("");
   });
-  const { followers, contributionsCollection: activity } = data.user;
   const repos = data.user.repositories.nodes;
   const canSeePrivate = data.viewer.login === username && repos.some(repo => repo.isPrivate);
   if (!canSeePrivate) {
@@ -80,24 +72,66 @@ async function getProfile() {
   const { languageCounts, stars } = summarizeRepos(repos);
   const ownedRepos = repos.length;
   const languages = [...languageCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"));
-  const monthly = Array(12).fill(0);
-  for (const { contributionDays } of activity.contributionCalendar.weeks) {
-    for (const { date, contributionCount } of contributionDays) {
-      if (date.startsWith(year)) monthly[Number(date.slice(5, 7)) - 1] += contributionCount;
+
+  const contributionYears = (data.user.contributionsCollection.contributionYears ?? []).map(String);
+  const trackedYears = [...new Set([year, ...contributionYears])]
+    .filter((value) => Number(value) <= Number(year))
+    .sort((a, b) => Number(b) - Number(a))
+    .slice(0, 12);
+  const alias = (value) => `y${value}`;
+  const calendarFields = `totalCommitContributions
+        totalIssueContributions
+        totalPullRequestContributions
+        totalRepositoriesWithContributedCommits
+        contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } }`;
+  const yearsQuery = `query($login: String!) {
+    user(login: $login) {
+      ${trackedYears.map((value) => `${alias(value)}: contributionsCollection(from: "${value}-01-01T00:00:00Z", to: "${value === year ? today : `${value}-12-31`}T23:59:59Z") {
+        ${calendarFields}
+      }`).join("\n      ")}
     }
+  }`;
+  const fetchYears = (authToken) => postGraphql(yearsQuery, { login: username }, authToken);
+  const yearData = await fetchYears(token).catch(async (error) => {
+    console.warn(`Authenticated multi-year query failed; using the public profile. ${error.message}`);
+    return fetchYears("");
+  });
+  const years = {};
+  for (const value of trackedYears) {
+    const raw = yearData.user[alias(value)];
+    if (!raw) continue;
+    const monthly = Array(12).fill(0);
+    for (const { contributionDays } of raw.contributionCalendar.weeks) {
+      for (const { date, contributionCount } of contributionDays) {
+        if (date.startsWith(value)) monthly[Number(date.slice(5, 7)) - 1] += contributionCount;
+      }
+    }
+    const total = raw.contributionCalendar.totalContributions;
+    if (monthly.reduce((sum, count) => sum + count, 0) !== total) {
+      throw new Error(`Monthly contributions for ${value} do not match the calendar total`);
+    }
+    years[value] = {
+      total,
+      monthly,
+      activity: {
+        totalCommitContributions: raw.totalCommitContributions,
+        totalIssueContributions: raw.totalIssueContributions,
+        totalPullRequestContributions: raw.totalPullRequestContributions,
+        totalRepositoriesWithContributedCommits: raw.totalRepositoriesWithContributedCommits,
+      },
+    };
   }
-  const total = activity.contributionCalendar.totalContributions;
-  if (monthly.reduce((sum, count) => sum + count, 0) !== total) {
-    throw new Error("Monthly contributions do not match the calendar total");
-  }
+  const current = years[year] ?? years[trackedYears[0]];
   return {
-    activity,
-    followers: followers.totalCount,
+    activity: current.activity,
+    currentYear: year,
+    followers: data.user.followers.totalCount,
     languages,
-    monthly,
+    monthly: current.monthly,
     ownedRepos,
     stars,
-    total,
+    total: current.total,
+    years,
   };
 }
 
@@ -273,18 +307,12 @@ async function writeSiteData(profile, artwork) {
   const data = {
     username,
     year,
+    currentYear: profile.currentYear,
     followers: profile.followers,
     stars: profile.stars,
     ownedRepos: profile.ownedRepos,
-    total: profile.total,
-    monthly: profile.monthly,
     languages: profile.languages,
-    activity: {
-      totalCommitContributions: profile.activity.totalCommitContributions,
-      totalIssueContributions: profile.activity.totalIssueContributions,
-      totalPullRequestContributions: profile.activity.totalPullRequestContributions,
-      totalRepositoriesWithContributedCommits: profile.activity.totalRepositoriesWithContributedCommits,
-    },
+    years: profile.years,
     artwork: artworkName,
   };
   await writeFile(new URL("profile.json", docsDir), `${JSON.stringify(data, null, 2)}\n`);

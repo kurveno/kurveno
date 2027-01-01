@@ -4,8 +4,11 @@ const number = new Intl.NumberFormat("en-US").format;
 
 const cardsRoot = document.getElementById("cards");
 const artworkImg = document.getElementById("artwork");
+const yearsNav = document.getElementById("years");
 let signature = "";
 let artworkName = "";
+let data = null;
+let activeYear = null;
 
 function esc(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -45,8 +48,9 @@ function searchUrl(username, kind, year) {
   return `https://github.com/search?q=${encodeURIComponent(`author:${username} type:${kind} ${range}`)}&type=${kind === "pr" ? "pullrequests" : "issues"}`;
 }
 
-function activityCard(data) {
-  const { username, year, monthly, total } = data;
+function activityCard(data, year, yearData) {
+  const { username } = data;
+  const { monthly, total, activity } = yearData;
   const max = Math.max(1, ...monthly);
   const yearRange = [`${year}-01-01`, `${year}-12-31`];
   const overviewUrl = overviewRangeUrl(username, ...yearRange);
@@ -59,7 +63,7 @@ function activityCard(data) {
         <span class="bar-label">${MONTHS[index]}</span>
       </a>`;
   }).join("");
-  const repoCount = data.activity.totalRepositoriesWithContributedCommits;
+  const repoCount = activity.totalRepositoriesWithContributedCommits;
   return `<section class="card">
       <div class="card-head">
         <div class="head-left">
@@ -110,8 +114,9 @@ function languagesCard(data) {
     </section>`;
 }
 
-function statsCard(data) {
-  const { username, year, activity, stars, ownedRepos, followers } = data;
+function statsCard(data, year, yearData) {
+  const { username, stars, ownedRepos, followers } = data;
+  const { activity } = yearData;
   const metrics = [
     ["Stars", stars, "var(--rose)", profileUrl(username, { tab: "stars" })],
     ["Owned repos", ownedRepos, "var(--blue)", profileUrl(username, { tab: "repositories" })],
@@ -135,17 +140,32 @@ function statsCard(data) {
     </section>`;
 }
 
-function render(data) {
+function render() {
+  if (!data) return;
+  const years = Object.keys(data.years ?? {}).sort((a, b) => Number(b) - Number(a));
+  if (!years.length) return;
+  if (!activeYear || !years.includes(activeYear)) {
+    activeYear = years.includes(String(data.year)) ? String(data.year) : years[0];
+  }
+  yearsNav.innerHTML = years.map((value) => `<button class="year-pill" type="button" data-year="${value}" aria-pressed="${value === activeYear}">${value}</button>`).join("");
+  const yearData = data.years[activeYear];
   cardsRoot.innerHTML = [
-    activityCard(data),
+    activityCard(data, activeYear, yearData),
     languagesCard(data),
-    statsCard(data),
+    statsCard(data, activeYear, yearData),
   ].join("");
   if (data.artwork && data.artwork !== artworkName) {
     artworkName = data.artwork;
     artworkImg.src = `./${artworkName}`;
   }
 }
+
+yearsNav.addEventListener("click", (event) => {
+  const button = event.target.closest(".year-pill");
+  if (!button) return;
+  activeYear = button.dataset.year;
+  render();
+});
 
 async function poll() {
   try {
@@ -154,7 +174,8 @@ async function poll() {
     const text = await response.text();
     if (text !== signature) {
       signature = text;
-      render(JSON.parse(text));
+      data = JSON.parse(text);
+      render();
     }
   } catch (error) {
     console.warn("Profile refresh failed:", error.message);
