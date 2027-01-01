@@ -1,0 +1,87 @@
+{
+  "username": "kurveno",
+  "year": "2027",
+  "followers": 73,
+  "stars": 357,
+  "ownedRepos": 10,
+  "total": 20,
+  "monthly": [
+    20,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "languages": [
+    [
+      "Rust",
+      8
+    ],
+    [
+      "Shell",
+      5
+    ],
+    [
+      "JavaScript",
+      3
+    ],
+    [
+      "PowerShell",
+      3
+    ],
+    [
+      "Python",
+      3
+    ],
+    [
+      "Linker Script",
+      2
+    ],
+    [
+      "RPC",
+      2
+    ],
+    [
+      "BibTeX Style",
+      1
+    ],
+    [
+      "C",
+      1
+    ],
+    [
+      "DTrace",
+      1
+    ],
+    [
+      "Jai",
+      1
+    ],
+    [
+      "Makefile",
+      1
+    ],
+    [
+      "Swift",
+      1
+    ],
+    [
+      "TeX",
+      1
+    ]
+  ],
+  "activity": {
+    "totalCommitContributions": 2,
+    "totalIssueContributions": 0,
+    "totalPullRequestContributions": 0,
+    "totalRepositoriesWithContributedCommits": 1
+  },
+  "artwork": "artwork.png"
+}
