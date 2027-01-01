@@ -4,9 +4,9 @@
   "followers": 73,
   "stars": 357,
   "ownedRepos": 10,
-  "total": 20,
+  "total": 22,
   "monthly": [
-    20,
+    22,
     0,
     0,
     0,
@@ -78,7 +78,7 @@
     ]
   ],
   "activity": {
-    "totalCommitContributions": 2,
+    "totalCommitContributions": 4,
     "totalIssueContributions": 0,
     "totalPullRequestContributions": 0,
     "totalRepositoriesWithContributedCommits": 1
